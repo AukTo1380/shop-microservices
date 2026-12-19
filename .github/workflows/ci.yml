@@ -43,3 +43,20 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npm test
+
+  system:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Create random secrets
+        run: |
+          for name in DJANGO_SECRET_KEY ADMIN_TOKEN INTERNAL_TOKEN POSTGRES_PASSWORD; do
+            echo "$name=$(openssl rand -hex 24)" >> .env
+          done
+      - run: docker compose up -d --build --wait --wait-timeout 240
+      - name: End-to-end tests, with a catalog outage
+        run: OUTAGE_TEST=1 node --env-file=.env --test e2e/*.test.mjs
+      - if: failure()
+        run: docker compose logs --tail 80
